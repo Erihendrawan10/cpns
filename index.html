@@ -1,73 +1,277 @@
-// Filter Formasi CPNS - Backend (Google Apps Script)
-// Pasang di: Google Sheet > Extensions > Apps Script. Deploy sebagai Web app (Execute as: Me, Access: Anyone).
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filter Formasi CPNS</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#14262b;--mut:#5b6e72;--line:#d5dedc;--acc:#0f766e;--hi:#15803d;--hib:#dcfce7;--mid:#a16207;--midb:#fef3c7;--lo:#b91c1c;--lob:#fee2e2;--na:#64748b;--nab:#e2e8f0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:1.45}
+header{background:var(--ink);color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:20px;font-weight:700}
+header p{margin:2px 0 0;color:#b6c7c9;font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px;font-weight:500}
+input,select,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;color:var(--ink)}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.d{color:var(--lo)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}
+.bar .l{display:flex;gap:8px;flex-wrap:wrap}
+.sum{color:var(--mut);font-size:13px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+table{border-collapse:collapse;width:100%;min-width:960px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f6f9f8;font-size:12px;color:var(--mut);font-weight:600;cursor:pointer;white-space:nowrap;position:sticky;top:0}
+td.n,th.n{text-align:right}
+.b{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.hi{background:var(--hib);color:var(--hi)}.mid{background:var(--midb);color:var(--mid)}.lo{background:var(--lob);color:var(--lo)}.na{background:var(--nab);color:var(--na)}
+.cat{background:#e0f2fe;color:#075985}.tam{background:#ede9fe;color:#5b21b6}
+.meter{height:6px;background:var(--nab);border-radius:4px;margin-top:4px;width:70px}
+.meter i{display:block;height:100%;border-radius:4px;background:var(--acc)}
+.sub{color:var(--mut);font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(20,38,43,.55);display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:9}
+.modal .box{background:#fff;border-radius:10px;padding:16px;width:100%;max-width:640px}
+.modal h3{margin:0 0 12px}
+.msg{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;z-index:10}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.note{font-size:12px;color:var(--mut);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Filter Formasi CPNS</h1>
+  <p>Cari formasi dengan rasio pelamar rendah, dan lihat apakah SKB tambahan atau full CAT.</p>
+</header>
+<main>
 
-const SHEET_NAME = 'FORMASI';
-const HEAD = ['id','tahun','instansi','jabatan','lokasi','pendidikan','jenis','kuota','pelamar','pg','skb','catatan'];
+<div class="panel" v-if="!API_URL">
+  <b>Mode demo.</b> Data di bawah hanya contoh. Isi <code>API_URL</code> di bagian atas script dengan URL Web App Apps Script agar data tersimpan di Google Sheets.
+</div>
 
-function getSheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let s = ss.getSheetByName(SHEET_NAME);
-  if (!s) s = ss.insertSheet(SHEET_NAME);
-  if (s.getLastRow() === 0) {
-    s.appendRow(HEAD);
-    s.setFrozenRows(1);
-    s.getRange(1, 1, 1, HEAD.length).setFontWeight('bold');
-  }
-  return s;
-}
+<div class="panel">
+  <div class="grid">
+    <div><label>Cari jabatan / instansi</label><input v-model="f.q" placeholder="mis. analis, Kemenkes"></div>
+    <div><label>Tahun</label><select v-model="f.tahun"><option value="">Semua</option><option v-for="o in opt('tahun')" :key="o">{{o}}</option></select></div>
+    <div><label>Instansi</label><select v-model="f.instansi"><option value="">Semua</option><option v-for="o in opt('instansi')" :key="o">{{o}}</option></select></div>
+    <div><label>Pendidikan</label><select v-model="f.pendidikan"><option value="">Semua</option><option v-for="o in opt('pendidikan')" :key="o">{{o}}</option></select></div>
+    <div><label>Lokasi</label><select v-model="f.lokasi"><option value="">Semua</option><option v-for="o in opt('lokasi')" :key="o">{{o}}</option></select></div>
+    <div><label>Jenis formasi</label><select v-model="f.jenis"><option value="">Semua</option><option v-for="o in opt('jenis')" :key="o">{{o}}</option></select></div>
+    <div><label>Tahap SKB</label><select v-model="f.skb"><option value="">Semua</option><option value="Full CAT">Full CAT</option><option value="SKB Tambahan">SKB tambahan</option></select></div>
+    <div><label>Peluang</label><select v-model="f.peluang"><option value="">Semua</option><option>Tinggi</option><option>Sedang</option><option>Rendah</option><option>Belum ada data</option></select></div>
+    <div><label>Kuota minimal</label><input type="number" min="0" v-model.number="f.kuotaMin"></div>
+    <div><label>Rasio maksimal (pelamar : 1 kuota)</label><input type="number" min="0" v-model.number="f.rasioMax"></div>
+    <div><label>Estimasi nilai SKD saya</label><input type="number" min="0" max="550" v-model.number="nilaiSaya" placeholder="0-550"></div>
+  </div>
+  <div class="note">Peluang dihitung dari rasio pelamar per kuota: rasio sampai 10 = Tinggi, sampai 20 = Sedang, di atas itu = Rendah. Jika nilai SKD diisi, kolom PG menunjukkan apakah nilai Anda sudah di atas passing grade.</div>
+</div>
 
-function out_(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
-}
+<div class="bar">
+  <div class="l">
+    <button class="p" @click="openForm()">+ Tambah formasi</button>
+    <button @click="imp.show=true">Import CSV</button>
+    <button @click="load()">Muat ulang</button>
+    <button @click="reset()">Reset filter</button>
+  </div>
+  <div class="sum">{{list.length}} dari {{rows.length}} formasi</div>
+</div>
 
-function doGet() {
-  const v = getSheet_().getDataRange().getValues();
-  const rows = v.slice(1).filter(r => r[0] !== '').map(r => {
-    const o = {};
-    HEAD.forEach((h, i) => o[h] = r[i]);
-    return o;
-  });
-  return out_({ ok: true, rows: rows });
-}
+<div class="tw">
+  <table>
+    <thead><tr>
+      <th @click="sort('skor')">Peluang</th>
+      <th @click="sort('jabatan')">Jabatan</th>
+      <th @click="sort('instansi')">Instansi / lokasi</th>
+      <th @click="sort('pendidikan')">Pendidikan</th>
+      <th @click="sort('jenis')">Jenis</th>
+      <th class="n" @click="sort('kuota')">Kuota</th>
+      <th class="n" @click="sort('pelamar')">Pelamar</th>
+      <th class="n" @click="sort('rasio')">Rasio</th>
+      <th class="n" @click="sort('pg')">PG</th>
+      <th @click="sort('skb')">SKB</th>
+      <th></th>
+    </tr></thead>
+    <tbody>
+      <tr v-for="r in list" :key="r.id">
+        <td>
+          <span class="b" :class="r.cls">{{r.peluang}}</span>
+          <div class="meter" v-if="r.skor!==null"><i :style="{width:r.skor+'%'}"></i></div>
+        </td>
+        <td><b>{{r.jabatan}}</b><div class="sub" v-if="r.catatan">{{r.catatan}}</div></td>
+        <td>{{r.instansi}}<div class="sub">{{r.lokasi}} · {{r.tahun}}</div></td>
+        <td>{{r.pendidikan}}</td>
+        <td>{{r.jenis}}</td>
+        <td class="n">{{r.kuota}}</td>
+        <td class="n">{{r.pelamar===''?'-':r.pelamar}}</td>
+        <td class="n">{{r.rasio===null?'-':r.rasio.toFixed(1)}}</td>
+        <td class="n">{{r.pg||'-'}}<div class="sub" v-if="nilaiSaya&&r.pg">{{nilaiSaya>=r.pg?'Di atas PG':'Di bawah PG'}}</div></td>
+        <td><span class="b" :class="r.skb==='Full CAT'?'cat':'tam'">{{r.skb==='Full CAT'?'Full CAT':'SKB tambahan'}}</span></td>
+        <td style="white-space:nowrap"><button @click="openForm(r)">Ubah</button> <button class="d" @click="del(r)">Hapus</button></td>
+      </tr>
+      <tr v-if="!list.length"><td colspan="11" class="empty">Tidak ada formasi yang cocok. Longgarkan filter atau tambahkan formasi baru.</td></tr>
+    </tbody>
+  </table>
+</div>
+</main>
 
-function doPost(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const b = JSON.parse(e.postData.contents);
-    const s = getSheet_();
+<div class="modal" v-if="form" @click.self="form=null">
+  <div class="box">
+    <h3>{{form.id?'Ubah formasi':'Tambah formasi'}}</h3>
+    <div class="grid">
+      <div><label>Tahun</label><input type="number" v-model.number="form.tahun"></div>
+      <div><label>Instansi</label><input v-model="form.instansi"></div>
+      <div><label>Jabatan</label><input v-model="form.jabatan"></div>
+      <div><label>Lokasi / unit kerja</label><input v-model="form.lokasi"></div>
+      <div><label>Pendidikan</label><input v-model="form.pendidikan" placeholder="mis. S1 Akuntansi"></div>
+      <div><label>Jenis formasi</label>
+        <select v-model="form.jenis"><option>Umum</option><option>Disabilitas</option><option>Cumlaude</option><option>Putra/Putri Lulusan Terbaik</option><option>Putra/Putri Papua</option><option>Diaspora</option><option>Lainnya</option></select></div>
+      <div><label>Kuota</label><input type="number" min="0" v-model.number="form.kuota"></div>
+      <div><label>Jumlah pelamar</label><input type="number" min="0" v-model="form.pelamar" placeholder="kosong jika belum ada"></div>
+      <div><label>Passing grade (SKD)</label><input type="number" min="0" v-model="form.pg"></div>
+      <div><label>Tahap SKB</label><select v-model="form.skb"><option>Full CAT</option><option>SKB Tambahan</option></select></div>
+    </div>
+    <div style="margin-top:10px"><label>Catatan (mis. jenis tes tambahan)</label><textarea rows="2" v-model="form.catatan"></textarea></div>
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+      <button @click="form=null">Batal</button><button class="p" @click="save()">Simpan</button>
+    </div>
+  </div>
+</div>
 
-    if (b.action === 'save') {
-      const r = b.row;
-      if (!r.id) r.id = Utilities.getUuid().slice(0, 8);
-      const line = HEAD.map(h => r[h] === undefined ? '' : r[h]);
-      const ids = s.getRange(1, 1, s.getLastRow(), 1).getValues().map(x => String(x[0]));
-      const idx = ids.indexOf(String(r.id));
-      if (idx > 0) s.getRange(idx + 1, 1, 1, HEAD.length).setValues([line]);
-      else s.appendRow(line);
-      return out_({ ok: true, id: r.id });
-    }
+<div class="modal" v-if="imp.show" @click.self="imp.show=false">
+  <div class="box">
+    <h3>Import CSV</h3>
+    <p class="sub">Tempel data dari Excel atau CSV. Baris pertama harus berisi nama kolom: <b>tahun, instansi, jabatan, lokasi, pendidikan, jenis, kuota, pelamar, pg, skb, catatan</b>. Kolom skb diisi "Full CAT" atau "SKB Tambahan".</p>
+    <textarea rows="9" v-model="imp.text"></textarea>
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+      <button @click="imp.show=false">Batal</button><button class="p" @click="doImport()">Import</button>
+    </div>
+  </div>
+</div>
 
-    if (b.action === 'delete') {
-      const ids = s.getRange(1, 1, s.getLastRow(), 1).getValues().map(x => String(x[0]));
-      const idx = ids.indexOf(String(b.id));
-      if (idx > 0) s.deleteRow(idx + 1);
-      return out_({ ok: true });
-    }
+<div class="msg" v-if="msg">{{msg}}</div>
+</div>
 
-    if (b.action === 'import') {
-      const lines = b.rows.map(r => {
-        if (!r.id) r.id = Utilities.getUuid().slice(0, 8);
-        return HEAD.map(h => r[h] === undefined ? '' : r[h]);
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.prod.js"></script>
+<script>
+// ====== ISI DI SINI: URL Web App dari Google Apps Script (berakhiran /exec) ======
+const API_URL = '';
+// =================================================================================
+
+const DEMO = [
+  {id:'d1',tahun:2026,instansi:'Contoh Kementerian A',jabatan:'Analis Kebijakan Ahli Pertama',lokasi:'Jakarta',pendidikan:'S1 Administrasi Negara',jenis:'Umum',kuota:12,pelamar:84,pg:'',skb:'Full CAT',catatan:'Contoh data'},
+  {id:'d2',tahun:2026,instansi:'Contoh Pemda B',jabatan:'Pranata Komputer Ahli Pertama',lokasi:'Kab. Contoh',pendidikan:'S1 Informatika',jenis:'Umum',kuota:3,pelamar:210,pg:'',skb:'SKB Tambahan',catatan:'Contoh data, ada praktik komputer'},
+  {id:'d3',tahun:2026,instansi:'Contoh Pemda C',jabatan:'Dokter Ahli Pertama',lokasi:'Kab. Terpencil',pendidikan:'Profesi Dokter',jenis:'Umum',kuota:5,pelamar:6,pg:'',skb:'Full CAT',catatan:'Contoh data'}
+];
+const FIELDS = ['tahun','instansi','jabatan','lokasi','pendidikan','jenis','kuota','pelamar','pg','skb','catatan'];
+const blank = () => ({tahun:new Date().getFullYear(),instansi:'',jabatan:'',lokasi:'',pendidikan:'',jenis:'Umum',kuota:1,pelamar:'',pg:'',skb:'Full CAT',catatan:''});
+const num = v => (v===''||v===null||v===undefined||isNaN(Number(v))) ? '' : Number(v);
+
+Vue.createApp({
+  data(){ return {
+    API_URL, rows:[], form:null, msg:'', nilaiSaya:'',
+    f:{q:'',tahun:'',instansi:'',pendidikan:'',lokasi:'',jenis:'',skb:'',peluang:'',kuotaMin:'',rasioMax:''},
+    sortKey:'skor', sortDir:-1, imp:{show:false,text:''}
+  }},
+  computed:{
+    enriched(){
+      return this.rows.map(r=>{
+        const kuota=num(r.kuota), pelamar=num(r.pelamar);
+        const rasio=(kuota>0 && pelamar!=='') ? pelamar/kuota : null;
+        const skor=rasio===null ? null : Math.max(0,Math.min(100,Math.round(100-rasio*3)));
+        let peluang='Belum ada data', cls='na';
+        if(skor!==null){ if(skor>=70){peluang='Tinggi';cls='hi'} else if(skor>=40){peluang='Sedang';cls='mid'} else {peluang='Rendah';cls='lo'} }
+        return {...r,kuota,pelamar,pg:num(r.pg),rasio,skor,peluang,cls};
       });
-      if (lines.length) s.getRange(s.getLastRow() + 1, 1, lines.length, HEAD.length).setValues(lines);
-      return out_({ ok: true, count: lines.length });
+    },
+    list(){
+      const f=this.f, q=f.q.toLowerCase();
+      let a=this.enriched.filter(r=>
+        (!q || (r.jabatan+' '+r.instansi).toLowerCase().includes(q)) &&
+        (!f.tahun || String(r.tahun)===String(f.tahun)) &&
+        (!f.instansi || r.instansi===f.instansi) &&
+        (!f.pendidikan || r.pendidikan===f.pendidikan) &&
+        (!f.lokasi || r.lokasi===f.lokasi) &&
+        (!f.jenis || r.jenis===f.jenis) &&
+        (!f.skb || r.skb===f.skb) &&
+        (!f.peluang || r.peluang===f.peluang) &&
+        (f.kuotaMin==='' || r.kuota>=f.kuotaMin) &&
+        (f.rasioMax==='' || (r.rasio!==null && r.rasio<=f.rasioMax))
+      );
+      const k=this.sortKey, d=this.sortDir;
+      return a.sort((x,y)=>{
+        const A=x[k], B=y[k];
+        if(A===null||A==='') return 1; if(B===null||B==='') return -1;
+        return (A>B?1:A<B?-1:0)*d;
+      });
     }
-
-    return out_({ ok: false, error: 'action tidak dikenal' });
-  } catch (err) {
-    return out_({ ok: false, error: String(err) });
-  } finally {
-    lock.releaseLock();
-  }
-}
+  },
+  methods:{
+    opt(k){ return [...new Set(this.rows.map(r=>r[k]).filter(v=>v!==''&&v!==null))].sort(); },
+    sort(k){ if(this.sortKey===k) this.sortDir*=-1; else {this.sortKey=k; this.sortDir=(k==='skor'||k==='kuota')?-1:1;} },
+    reset(){ Object.keys(this.f).forEach(k=>this.f[k]=''); this.nilaiSaya=''; },
+    toast(t){ this.msg=t; setTimeout(()=>this.msg='',2500); },
+    async api(body){
+      const r = await fetch(API_URL,{method:'POST',body:JSON.stringify(body)}); // tanpa header agar tidak kena preflight CORS
+      const j = await r.json(); if(!j.ok) throw new Error(j.error||'Gagal'); return j;
+    },
+    async load(){
+      if(!API_URL){ this.rows=this.rows.length?this.rows:DEMO.slice(); return; }
+      try{ const r=await fetch(API_URL); const j=await r.json(); this.rows=j.rows||[]; }
+      catch(e){ this.toast('Gagal memuat data: '+e.message); }
+    },
+    openForm(r){ this.form = r ? {id:r.id,...FIELDS.reduce((o,k)=>(o[k]=r[k],o),{})} : blank(); },
+    async save(){
+      const x=this.form;
+      if(!x.jabatan||!x.instansi){ this.toast('Instansi dan jabatan wajib diisi'); return; }
+      if(!API_URL){
+        const i=this.rows.findIndex(r=>r.id===x.id);
+        if(i>=0) this.rows[i]={...x}; else this.rows.push({...x,id:'l'+Date.now()});
+        this.form=null; this.toast('Tersimpan (mode demo)'); return;
+      }
+      try{ await this.api({action:'save',row:x}); this.form=null; await this.load(); this.toast('Tersimpan'); }
+      catch(e){ this.toast('Gagal menyimpan: '+e.message); }
+    },
+    async del(r){
+      if(!confirm('Hapus formasi "'+r.jabatan+'"?')) return;
+      if(!API_URL){ this.rows=this.rows.filter(x=>x.id!==r.id); return; }
+      try{ await this.api({action:'delete',id:r.id}); await this.load(); this.toast('Terhapus'); }
+      catch(e){ this.toast('Gagal menghapus: '+e.message); }
+    },
+    parseCSV(t){
+      const sep = t.split('\n')[0].includes('\t') ? '\t' : ',';
+      const rows=[]; let row=[],cur='',q=false;
+      for(let i=0;i<t.length;i++){
+        const c=t[i];
+        if(q){ if(c==='"'){ if(t[i+1]==='"'){cur+='"';i++} else q=false } else cur+=c }
+        else if(c==='"') q=true;
+        else if(c===sep){ row.push(cur); cur='' }
+        else if(c==='\n'||c==='\r'){ if(c==='\r'&&t[i+1]==='\n') i++; row.push(cur); cur=''; if(row.some(x=>x.trim()!=='')) rows.push(row); row=[] }
+        else cur+=c;
+      }
+      row.push(cur); if(row.some(x=>x.trim()!=='')) rows.push(row);
+      return rows;
+    },
+    async doImport(){
+      const t=this.parseCSV(this.imp.text.trim());
+      if(t.length<2){ this.toast('Data kosong'); return; }
+      const head=t[0].map(h=>h.trim().toLowerCase());
+      const data=t.slice(1).map(c=>{ const o=blank(); head.forEach((h,i)=>{ if(FIELDS.includes(h)) o[h]=(c[i]||'').trim(); }); 
+        o.skb = /tambah/i.test(o.skb) ? 'SKB Tambahan' : 'Full CAT'; return o; }).filter(o=>o.jabatan);
+      if(!data.length){ this.toast('Kolom "jabatan" tidak ditemukan'); return; }
+      if(!API_URL){ data.forEach((o,i)=>this.rows.push({...o,id:'i'+Date.now()+i})); }
+      else { try{ await this.api({action:'import',rows:data}); await this.load(); } catch(e){ this.toast('Gagal import: '+e.message); return; } }
+      this.imp={show:false,text:''}; this.toast(data.length+' formasi diimpor');
+    }
+  },
+  mounted(){ this.load(); }
+}).mount('#app');
+</script>
+</body>
+</html>
